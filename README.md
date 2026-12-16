@@ -33,20 +33,7 @@ completed step was the slow train, so a successful edit scores 0.0.
 
 ## How a repair works
 
-```mermaid
-flowchart TD
-    A["Original UTF-8 plan"] --> B["Parse tree and byte offsets"]
-    B --> C["Replay from start"]
-    C --> D{"Traceable cause or explicit IDs?"}
-    D -->|No| E["Return original"]
-    D -->|Yes| F["Validate and merge regions"]
-    F --> G["Search all gaps with fixed steps"]
-    G -->|Impossible or over budget| E
-    G --> H["Splice original slices once"]
-    H --> I{"Reparse and replay from start"}
-    I -->|Rejected| G
-    I -->|Goal reached| J["Return verified plan"]
-```
+![The patcher searches only masked byte ranges and verifies the entire spliced plan before accepting a repair.](docs/architecture.svg)
 
 Each UTF-8 byte is a token. Offsets use half-open intervals. Nested selections
 collapse to their ancestor. A region of length *n* receives *2n* mask
