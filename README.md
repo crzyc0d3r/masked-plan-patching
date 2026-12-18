@@ -107,6 +107,71 @@ assert result.status == "repaired"
 print(result.data.decode())
 ```
 
+## Practical Use Cases
+
+Three standalone offline workflows under `use_cases/` exercise different parts of
+`planpatch.segments`, `planpatch.simulator`, `planpatch.detect`, and
+`planpatch.repair` on multi-step operational scenarios:
+
+1. **Field-Service Dispatch Recovery (`use_cases/field_service_dispatch_recovery.py`)**:
+   Runs automatic causal diagnosis (`diagnose`) and masked repair (`repair`) across
+   delayed express legs, misrouted transfers, stale staging waits, and an immutable
+   `fixed` escort fault. Clears invalidated `via <route>` subgoal hints while
+   preserving prior completed visits and fixed commitments byte-for-byte, compared
+   against a full-plan regeneration baseline built on the same transition rules.
+2. **Coupled Multi-Span Cold-Chain Corridor Repatching (`use_cases/cold_chain_corridor_repatching.py`)**:
+   Jointly repairs two and three disjoint transit spans separated by immutable
+   UTF-8 thermal and customs wait checkpoints (including CRLF line endings).
+   Compares joint multi-span `repair` against a greedy sequential per-span baseline
+   that traps itself in locally-earlier dead ends on two corridors and picks a
+   longer 3-action route on the third.
+3. **Timetable Contingency Audit with Adaptive Scope Escalation (`use_cases/contingency_scope_audit.py`)**:
+   Stress-tests a two-event operational plan against delays, corridor closures,
+   immutable faults, and tight search budgets. When a terse step's `2|R|` byte
+   capacity cannot fit a two-hop detour, the auditor escalates to the enclosing
+   unprotected `subgoal` via `Plan.select` ancestor collapsing while verifying
+   atomic byte-for-byte rollback on infeasible, abstained, and budget-capped shocks.
+
+Run all three workflows offline (text summary or structured JSON):
+
+```sh
+python -m use_cases
+python -m use_cases --json
+python -m use_cases --only cold_chain_corridor_repatching --json
+```
+
+## Benchmarks
+
+Run the offline benchmark suite (pre-built typed fixtures excluded from timed
+loops, wall-clock timings via `time.perf_counter()`, isolated peak heap memory
+via `tracemalloc`, symmetric baseline comparisons, and multi-scale timetable
+routing):
+
+```sh
+python -m benchmarks.bench_use_cases
+python -m benchmarks.bench_use_cases --json --runs 20 --seed 42
+```
+
+Measured locally on Python 3.13 (Windows, standard library only, `--runs 20 --seed 42`);
+`Throughput (ops/s)` reports full scenario-batch executions per second (4 dispatch
+incidents, 3 cold-chain corridors, or 7 contingency shocks). Quality metrics and
+expanded state counts are deterministic for a fixed seed, while wall-clock latencies
+vary with hardware and system load:
+
+| Use Case | Mean (ms) | p50 (ms) | p95 (ms) | Throughput (ops/s) | Peak Mem (KiB) | Baseline Mean (ms) | Deterministic Quality Summary |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `field_service_dispatch_recovery` | 2.66 | 2.64 | 2.81 | 375.8 | 139.41 | 2.04 | 3/3 repairable recovered, 1/1 fixed abstained; 83.1% lower byte churn (105 vs 620 tokens), 66.7% vs 0% completed preserved, 100% vs 0% fixed bytes intact, 67 vs 138 states |
+| `cold_chain_corridor_repatching` | 7.42 | 7.36 | 7.77 | 134.7 | 206.70 | 2.47 | 3/3 (100%) vs 1/3 (33.3%) greedy feasibility; strictly better on 3/3 corridors (2 vs 3 actions on non-dead-end relay); 100% UTF-8/CRLF checkpoint preservation (364 vs 54 states) |
+| `contingency_scope_audit` | 2.81 | 2.65 | 3.68 | 355.3 | 86.01 | 1.71 | 3/6 broken shocks recovered (all 3 repairable, +2 via subgoal escalation) vs 1/6 step-only; 100% atomic rollback across 3 unrepairable/abstention/budget shocks (82 vs 38 states) |
+
+Multi-scale timetable search (`contingency_scope_audit`, 3 repairable shocks, `--runs 10 --seed 42`):
+
+| Scale Tier | Total Routes Across Shocks | Mean (ms) | p95 (ms) | Total Expanded States |
+| --- | ---: | ---: | ---: | ---: |
+| `small` | 11 | 1.62 | 1.69 | 57 |
+| `medium` | 65 | 2.65 | 2.67 | 115 |
+| `large` | 137 | 5.13 | 5.30 | 186 |
+
 ## Code map
 
 | File | Responsibility |
@@ -117,10 +182,19 @@ print(result.data.decode())
 | `planpatch/simulator.py` | World validation, transitions, observations and execution trace. |
 | `planpatch/detect.py` | Failure attribution and invalidated intent fields. |
 | `planpatch/repair.py` | Joint search, proposal rendering, replay checks and metrics. |
+| `use_cases/__init__.py` | Practical use-case registry and combined offline runner. |
+| `use_cases/__main__.py` | CLI entrypoint (`python -m use_cases [--json]`). |
+| `use_cases/_common.py` | Strict input validation, defensive copying and protected-byte audit helpers. |
+| `use_cases/field_service_dispatch_recovery.py` | Field-service dispatch SLA recovery and full-plan replanning baseline. |
+| `use_cases/cold_chain_corridor_repatching.py` | Coupled multi-span cold-chain repatching and greedy per-span baseline. |
+| `use_cases/contingency_scope_audit.py` | Contingency shock audit, subgoal-scope escalation and atomic rollback checks. |
+| `benchmarks/__init__.py` | Benchmark package entrypoint. |
+| `benchmarks/bench_use_cases.py` | Offline timing, isolated `tracemalloc` memory, baseline and scaling benchmarks. |
 | `tests/__init__.py` | Test package marker. |
 | `tests/test_segments.py` | Token integrity, capacity, malformed input and selection conflicts. |
 | `tests/test_replay.py` | State transitions, diagnosis, stopping rules and rejection of invalid proposals. |
 | `tests/test_repair.py` | End-to-end repairs, disjoint gaps, route preferences and rollback. |
+| `tests/test_use_cases.py` | Use-case invariants, baseline checks, copy isolation, validation and benchmark tests. |
 
 ## Research scope
 
